@@ -1,0 +1,791 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+
+<!-- ======================================================================
+     DADOS DO CARDÁPIO: esta é a única parte que você precisa editar.
+     Linhas que começam com # são instruções e não aparecem na página.
+     ====================================================================== -->
+<script type="text/plain" id="dados">
+
+# ESTABELECIMENTO
+# Escreva depois dos dois-pontos. Para não mostrar um campo, deixe "-" no lugar.
+# Logo: coloque o arquivo na pasta "imagens" e escreva só o nome dele (ex.: logo.png).
+# Bebida alcoólica: responda sim ou não. Com "sim", aparece o aviso de maiores de 18 anos.
+
+Nome: [Nome do estabelecimento]
+Tipo: [Tipo de estabelecimento]
+Logo: -
+Endereço: [Endereço]
+Horário: [Horário de funcionamento]
+Instagram: [@perfil]
+Taxa de serviço ou couvert: [Valor, condições e se é opcional]
+Bebida alcoólica: [sim ou não]
+
+# PRODUTOS
+# Cada produto ocupa uma linha, com 8 campos separados por "|":
+# Nome | descrição | preço ou tamanhos | adicionais | alergênicos | selos | foto | situação
+# Use "-" para campo vazio e ";" para separar itens dentro de um campo.
+#
+# ALTERAR UM PREÇO:    troque o número no 3º campo. Ex.: R$ 35,00
+# VÁRIOS TAMANHOS:     P R$ 35,00; G R$ 55,00
+# ADICIONAR UM ITEM:   copie uma linha de produto inteira, cole abaixo e altere os campos.
+# PRODUTO ESGOTADO:    escreva esgotado no último campo.
+# TAMANHO ESGOTADO:    escreva o tamanho e esgotado no último campo. Ex.: G esgotado
+# VOLTOU A TER:        troque o último campo por "-".
+# FOTO:                coloque o arquivo na pasta "imagens" e escreva só o nome dele no 7º campo.
+# NOVA CATEGORIA:      escreva uma linha "Categoria: nome" e os produtos abaixo dela.
+#
+# Depois de editar, abra este arquivo no computador: a faixa "Conferência",
+# no alto da página, mostra a contagem de produtos e avisa se algo ficou errado.
+
+Categoria: [Categoria 1]
+[Produto com um preço] | [Descrição do produto] | R$ 0,00 | - | - | - | - | -
+[Produto com tamanhos e adicionais] | [Descrição do produto] | [Tamanho P] R$ 0,00; [Tamanho G] R$ 0,00 | [Adicional 1] R$ 0,00; [Adicional 2] R$ 0,00 | [alergênico 1]; [alergênico 2] | [Selo] | foto-modelo.jpg | -
+
+Categoria: [Categoria 2]
+[Produto com foto] | [Descrição do produto] | R$ 0,00 | - | [alergênico 1] | - | foto-modelo.jpg | -
+[Produto com um tamanho esgotado] | [Descrição do produto] | [Tamanho P] R$ 0,00; [Tamanho G] R$ 0,00 | - | - | - | - | [Tamanho G] esgotado
+
+Categoria: [Categoria 3]
+[Produto esgotado] | [Descrição do produto] | R$ 0,00 | - | - | - | - | esgotado
+[Produto sem descrição] | - | R$ 0,00 | - | - | - | - | -
+
+</script>
+<!-- ===================== FIM DOS DADOS DO CARDÁPIO ===================== -->
+
+<title>Cardápio</title>
+<meta name="description" content="Cardápio para consulta de produtos e preços.">
+<meta name="format-detection" content="telephone=no">
+<link rel="icon" href="data:,">
+
+<style>
+/* CORES: troque aqui para combinar com a sua marca.
+   Mantenha contraste mínimo de 4,5:1 entre cada texto e o seu fundo. */
+:root {
+  --cor-principal: #14504a;        /* topo, categoria ativa e detalhes */
+  --cor-sobre-principal: #ffffff;  /* texto em cima da cor principal */
+  --cor-suave: #e4efec;            /* fundo dos selos */
+  --fundo: #ffffff;
+  --texto: #1b1f1e;
+  --texto-secundario: #545c5a;
+  --linha: #d5dbd9;
+  --altura-menu: 58px;             /* ajustada sozinha pela página */
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+[hidden] { display: none !important; }
+
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+  scroll-padding-top: calc(var(--altura-menu) + 12px);
+}
+@media (prefers-reduced-motion: no-preference) {
+  html { scroll-behavior: smooth; }
+}
+
+body {
+  margin: 0;
+  background: var(--fundo);
+  color: var(--texto);
+  font: 1rem/1.5 system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  overflow-wrap: anywhere;
+}
+h1, h2, h3, p, ul { margin: 0; padding: 0; }
+ul { list-style: none; }
+h1, h2, h3 { line-height: 1.2; text-wrap: balance; }
+
+.largura {
+  width: 100%;
+  max-width: 1080px;
+  margin: 0 auto;
+  padding-left: 16px;
+  padding-right: 16px;
+}
+:focus-visible { outline: 3px solid var(--cor-principal); outline-offset: 2px; }
+h2:focus { outline: none; }
+
+/* Topo */
+.topo { background: var(--cor-principal); color: var(--cor-sobre-principal); }
+.topo .largura { padding-top: 28px; padding-bottom: 24px; }
+.topo h1 { font-size: clamp(1.75rem, 8vw, 2.75rem); font-weight: 800; letter-spacing: -0.02em; }
+.topo img { display: block; max-width: min(260px, 100%); max-height: 130px; }
+.topo p { margin-top: 8px; }
+.topo .tipo { font-size: 1.125rem; }
+
+/* Busca */
+.busca { padding-top: 16px; padding-bottom: 12px; }
+.busca label { display: block; font-weight: 600; margin-bottom: 6px; }
+.busca-linha { display: flex; gap: 8px; }
+.busca input {
+  flex: 1;
+  min-width: 0;
+  min-height: 48px;
+  padding: 0 14px;
+  font: inherit;
+  color: inherit;
+  background: var(--fundo);
+  border: 1px solid #7b8583;
+  border-radius: 8px;
+  -webkit-appearance: none;
+  appearance: none;
+}
+.busca input::-webkit-search-cancel-button { display: none; }
+.busca button {
+  min-height: 48px;
+  padding: 0 16px;
+  font: inherit;
+  font-weight: 600;
+  color: var(--cor-principal);
+  background: var(--fundo);
+  border: 1px solid var(--cor-principal);
+  border-radius: 8px;
+  cursor: pointer;
+}
+.resultado:not(:empty) { margin-top: 12px; }
+
+/* Menu fixo de categorias */
+.menu {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--fundo);
+  border-bottom: 1px solid var(--linha);
+}
+.menu ul {
+  position: relative;
+  display: flex;
+  gap: 4px;
+  overflow-x: auto;
+  padding-left: 8px;
+  padding-right: 8px;
+  scrollbar-width: none;
+}
+.menu ul::-webkit-scrollbar { display: none; }
+.menu a {
+  display: flex;
+  align-items: center;
+  min-width: 44px;
+  min-height: 56px;
+  padding: 3px 12px 0;
+  border-bottom: 3px solid transparent;
+  color: var(--texto-secundario);
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.menu a[aria-current] { color: var(--cor-principal); border-bottom-color: var(--cor-principal); }
+.menu a:focus-visible { outline-offset: -4px; }
+
+/* Categorias e produtos */
+main { padding-bottom: 40px; }
+.categoria { padding-top: 32px; }
+.categoria h2 { font-size: 1.625rem; font-weight: 800; letter-spacing: -0.01em; margin-bottom: 12px; }
+.produtos { display: grid; grid-template-columns: minmax(0, 1fr); column-gap: 48px; }
+.produto { border-top: 1px solid var(--linha); padding: 18px 0 20px; }
+.produto-topo { display: flex; gap: 14px; align-items: flex-start; }
+.produto-texto { flex: 1; min-width: 0; }
+.produto h3 { font-size: 1.125rem; font-weight: 700; }
+.produto .descricao { margin-top: 4px; color: var(--texto-secundario); }
+.produto .foto {
+  flex: none;
+  width: 96px;
+  height: 96px;
+  object-fit: cover;
+  border-radius: 8px;
+  background: var(--cor-suave);
+}
+.preco { margin-top: 8px; font-size: 1.125rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+
+.selos { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.selo {
+  display: inline-block;
+  padding: 1px 10px;
+  border-radius: 4px;
+  font-weight: 600;
+  color: var(--cor-principal);
+  background: var(--cor-suave);
+}
+.selo-esgotado { color: #ffffff; background: #3d4442; }
+
+.valores { margin-top: 10px; }
+.valores li { display: flex; align-items: baseline; gap: 8px; padding: 3px 0; }
+.valores .rotulo { min-width: 0; }
+.valores .pontos { flex: 1; min-width: 16px; border-bottom: 2px dotted #aab3b1; }
+.valores .valor { flex: none; max-width: 60%; text-align: right; font-variant-numeric: tabular-nums; }
+.tamanhos .rotulo, .tamanhos .valor { font-weight: 700; }
+.titulo-adicionais { margin-top: 12px; font-weight: 600; }
+.titulo-adicionais + .valores { margin-top: 2px; }
+.alergenicos { margin-top: 12px; color: var(--texto-secundario); }
+.esgotado h3, .esgotado .preco, .valores .indisponivel { color: var(--texto-secundario); }
+
+/* Rodapé */
+.rodape { background: #f1f5f4; border-top: 1px solid var(--linha); }
+.rodape .largura { padding-top: 28px; padding-bottom: 40px; }
+.rodape p { max-width: 65ch; }
+.rodape p + p { margin-top: 10px; }
+.rodape .nome { font-size: 1.125rem; font-weight: 700; }
+.rodape a { display: inline-flex; align-items: center; min-height: 44px; color: var(--cor-principal); font-weight: 600; }
+.rodape .aviso { padding: 12px 14px; border: 2px solid var(--texto); border-radius: 8px; font-weight: 700; }
+.rodape .nome + .aviso, .rodape p + .aviso { margin-top: 20px; }
+
+/* Conferência: só aparece para quem edita */
+.conferencia { background: #fff4cf; color: #3a2f00; border-bottom: 1px solid #d9c15f; }
+.conferencia summary { display: flex; align-items: center; min-height: 48px; padding: 8px 0; font-weight: 700; cursor: pointer; }
+.conferencia summary::before { content: "+"; flex: none; width: 1.25em; }
+.conferencia details[open] summary::before { content: "–"; }
+.conferencia ul { list-style: disc; padding: 0 0 4px 22px; }
+.conferencia p { padding: 4px 0; font-weight: 600; }
+.conferencia .nota { padding-bottom: 14px; font-weight: 400; }
+
+@media (min-width: 480px) {
+  .produto .foto { width: 120px; height: 120px; }
+}
+@media (min-width: 820px) {
+  .produtos { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .busca-linha { max-width: 520px; }
+  .menu ul { padding-left: 4px; padding-right: 4px; }
+}
+</style>
+</head>
+<body>
+
+<div class="conferencia" id="conferencia" hidden></div>
+
+<header class="topo">
+  <div class="largura">
+    <h1 id="marca">Cardápio</h1>
+    <p class="tipo" id="tipo" hidden></p>
+    <p>Consulte os produtos e faça seu pedido com o atendente.</p>
+  </div>
+</header>
+
+<noscript>
+  <p class="largura" style="padding-top:24px;padding-bottom:24px">Cardápio indisponível no momento. Consulte o atendente.</p>
+</noscript>
+
+<div class="busca largura" id="busca" role="search" hidden>
+  <label for="campo-busca">Buscar no cardápio</label>
+  <div class="busca-linha">
+    <input type="search" id="campo-busca" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="search">
+    <button type="button" id="limpar-busca" hidden>Limpar</button>
+  </div>
+  <p class="resultado" id="resultado" role="status"></p>
+</div>
+
+<nav class="menu" id="menu" aria-label="Categorias" hidden>
+  <ul class="largura" id="menu-lista"></ul>
+</nav>
+
+<main class="largura" id="cardapio"></main>
+
+<footer class="rodape">
+  <div class="largura" id="rodape"></div>
+</footer>
+
+<script>
+(function () {
+  'use strict';
+
+  var PASTA_IMAGENS = 'imagens/';
+  var avisos = [];
+
+  /* ---------- Funções de apoio ---------- */
+
+  function porId(id) { return document.getElementById(id); }
+
+  // Cria um elemento. O conteúdo entra sempre como texto, nunca como código.
+  function criar(tag, classe, texto) {
+    var el = document.createElement(tag);
+    if (classe) { el.className = classe; }
+    if (texto) { el.textContent = texto; }
+    return el;
+  }
+
+  // Remove acentos, maiúsculas e espaços repetidos para comparar textos.
+  function normalizar(texto) {
+    return texto.normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase().replace(/\s+/g, ' ').trim();
+  }
+
+  function campo(texto) {
+    var t = (texto || '').trim();
+    return /^[-–—]?$/.test(t) ? '' : t;
+  }
+
+  function itens(texto) {
+    return campo(texto).split(';').map(campo).filter(Boolean);
+  }
+
+  function entreColchetes(texto) { return /\[[^\]]*\]/.test(texto); }
+
+  function formatarPreco(centavos) {
+    return (centavos / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+  }
+
+  /* ---------- Leitura dos dados ---------- */
+
+  // Lê "R$ 35,00", "35,00" ou "P R$ 35,00". Se houver dúvida, não adivinha: centavos = null.
+  function lerValor(texto) {
+    var numero = '(\\d{1,3}(?:\\.\\d{3})+|\\d+)(?:,(\\d{1,2}))?$';
+    var m = texto.match(new RegExp('^(.*?)\\s*R\\$\\s*' + numero, 'i')) ||
+            texto.match(new RegExp('^()' + numero));
+    if (!m) {
+      return { rotulo: texto.replace(/\s*R\$.*$/i, '').trim(), centavos: null, esgotado: false };
+    }
+    return {
+      rotulo: m[1].replace(/[\s:–-]+$/, ''),
+      centavos: parseInt(m[2].replace(/\./g, ''), 10) * 100 +
+                (m[3] ? parseInt((m[3] + '0').slice(0, 2), 10) : 0),
+      esgotado: false
+    };
+  }
+
+  function lerProduto(linha) {
+    var partes = linha.split('|');
+    if (partes.length === 9 && !partes[8].trim()) { partes.pop(); }
+    var nome = campo(partes[0]);
+    var completo = partes.length === 8;
+    function avisar(texto) { avisos.push('“' + (nome || linha.slice(0, 40)) + '”: ' + texto); }
+
+    if (!completo) {
+      avisar('a linha tem ' + partes.length + ' campo(s) e precisa ter 8. ' +
+             'A página mostra só o nome até você corrigir.');
+      partes = [partes[0], '', '', '', '', '', '', ''];
+    }
+    if (!nome) {
+      avisar('produto sem nome não aparece na página.');
+      return null;
+    }
+
+    var p = {
+      nome: nome,
+      descricao: campo(partes[1]),
+      valores: itens(partes[2]).map(lerValor),
+      adicionais: itens(partes[3]).map(lerValor),
+      alergenicos: itens(partes[4]),
+      selos: itens(partes[5]),
+      foto: campo(partes[6]),
+      esgotado: false
+    };
+
+    if (completo) {
+      if (!p.valores.length) { avisar('falta o preço.'); }
+      p.valores.concat(p.adicionais).forEach(function (v) {
+        if (v.centavos === null) {
+          avisar('não entendi o preço' + (v.rotulo ? ' de “' + v.rotulo + '”' : '') +
+                 '. Use o formato R$ 35,00.');
+        }
+      });
+      if (p.valores.length > 1 && p.valores.some(function (v) { return !v.rotulo; })) {
+        avisar('há mais de um preço, mas falta o nome de algum tamanho.');
+      }
+      if (!entreColchetes(linha) && p.valores.some(function (v) { return v.centavos === 0; })) {
+        avisar('preço R$ 0,00.');
+      }
+    }
+
+    // A página nunca afirma que um produto não contém algo.
+    if (p.alergenicos.some(function (a) { return /^(nenhum|nada|nao|sem|n\/a)\b/.test(normalizar(a)); })) {
+      avisar('a página não afirma ausência de alergênicos. Liste o que o produto contém ou use "-".');
+      p.alergenicos = p.alergenicos.filter(function (a) {
+        return !/^(nenhum|nada|nao|sem|n\/a)\b/.test(normalizar(a));
+      });
+    }
+
+    if (p.foto && !/^[a-z0-9_-]+\.(jpe?g|png|webp)$/.test(p.foto)) {
+      avisar('nome de foto “' + p.foto + '” fora do padrão. Use minúsculas, sem espaços ou acentos.');
+    }
+
+    itens(partes[7]).forEach(function (situacao) {
+      var s = normalizar(situacao);
+      var m = s.match(/^(.+) esgotad[oa]$/);
+      var tamanhos = m ? p.valores.filter(function (v) {
+        return v.rotulo && normalizar(v.rotulo) === m[1];
+      }) : [];
+      if (/^esgotad[oa]$/.test(s)) {
+        p.esgotado = true;
+      } else if (tamanhos.length) {
+        tamanhos.forEach(function (v) { v.esgotado = true; });
+      } else if (s !== 'disponivel') {
+        avisar('não entendi a situação “' + situacao + '”. Use esgotado, ou o nome do tamanho e esgotado.');
+      }
+    });
+    if (p.valores.length && p.valores.every(function (v) { return v.esgotado; })) { p.esgotado = true; }
+    return p;
+  }
+
+  function lerDados(texto) {
+    var loja = {};
+    var categorias = [];
+    var atual = null;
+    var CAMPOS = ['nome', 'tipo', 'logo', 'endereco', 'horario', 'instagram',
+                  'taxa de servico ou couvert', 'bebida alcoolica'];
+
+    texto.split(/\r?\n/).forEach(function (bruta) {
+      var linha = bruta.trim();
+      if (!linha || linha.charAt(0) === '#') { return; }
+
+      var cat = linha.match(/^categoria\s*:\s*(.*)$/i);
+      if (cat) {
+        atual = { nome: campo(cat[1]) || 'Outros', produtos: [] };
+        categorias.push(atual);
+        return;
+      }
+      if (atual) {
+        var produto = lerProduto(linha);
+        if (produto) { atual.produtos.push(produto); }
+        return;
+      }
+      var par = linha.match(/^(?:-\s*)?([^:|]+?)\s*(?:\(opcional\))?\s*:\s*(.*)$/i);
+      var chave = par ? normalizar(par[1]) : '';
+      if (CAMPOS.indexOf(chave) >= 0) {
+        loja[chave] = campo(par[2]);
+      } else {
+        avisos.push('Linha não usada pela página: “' + linha.slice(0, 60) + '”.');
+      }
+    });
+
+    if (!loja.nome) { avisos.push('Falta o nome do estabelecimento.'); }
+    categorias.forEach(function (c) {
+      if (!c.produtos.length) { avisos.push('A categoria “' + c.nome + '” está sem produtos e não aparece.'); }
+    });
+    return {
+      loja: loja,
+      categorias: categorias.filter(function (c) { return c.produtos.length; })
+    };
+  }
+
+  /* ---------- Montagem da página ---------- */
+
+  function montarValores(lista, classe) {
+    var ul = criar('ul', 'valores ' + classe);
+    ul.setAttribute('role', 'list');
+    lista.forEach(function (v) {
+      var li = criar('li', v.esgotado ? 'indisponivel' : '');
+      li.appendChild(criar('span', 'rotulo', v.rotulo || 'Preço'));
+      if (v.esgotado) { li.appendChild(criar('span', 'selo selo-esgotado', 'Esgotado')); }
+      li.appendChild(criar('span', 'pontos'));
+      li.appendChild(criar('span', 'valor',
+        v.centavos === null ? 'consulte a equipe' : formatarPreco(v.centavos)));
+      ul.appendChild(li);
+    });
+    return ul;
+  }
+
+  function montarProduto(p) {
+    var li = criar('li', 'produto' + (p.esgotado ? ' esgotado' : ''));
+    var topo = criar('div', 'produto-topo');
+    var texto = criar('div', 'produto-texto');
+    topo.appendChild(texto);
+    li.appendChild(topo);
+
+    texto.appendChild(criar('h3', '', p.nome));
+    if (p.esgotado || p.selos.length) {
+      var selos = criar('div', 'selos');
+      if (p.esgotado) { selos.appendChild(criar('span', 'selo selo-esgotado', 'Esgotado')); }
+      p.selos.forEach(function (s) { selos.appendChild(criar('span', 'selo', s)); });
+      texto.appendChild(selos);
+    }
+    if (p.descricao) { texto.appendChild(criar('p', 'descricao', p.descricao)); }
+
+    var precoUnico = p.valores.length === 1 && !p.valores[0].rotulo;
+    if (!p.valores.length || precoUnico) {
+      var centavos = precoUnico ? p.valores[0].centavos : null;
+      texto.appendChild(criar('p', 'preco',
+        centavos === null ? 'Preço: consulte a equipe' : formatarPreco(centavos)));
+    } else {
+      li.appendChild(montarValores(p.valores, 'tamanhos'));
+    }
+
+    if (p.adicionais.length) {
+      li.appendChild(criar('p', 'titulo-adicionais', 'Adicionais'));
+      li.appendChild(montarValores(p.adicionais, 'adicionais'));
+    }
+
+    li.appendChild(criar('p', 'alergenicos', p.alergenicos.length
+      ? 'Contém: ' + p.alergenicos.join(', ')
+      : 'Alergênicos não informados: consulte a equipe'));
+
+    if (p.foto) {
+      var img = criar('img', 'foto');
+      img.alt = 'Foto de ' + p.nome;
+      img.width = 120;
+      img.height = 120;
+      img.loading = 'lazy';
+      img.decoding = 'async';
+      img.addEventListener('error', function () {
+        img.remove();
+        avisos.push('“' + p.nome + '”: a foto “' + p.foto + '” não foi encontrada na pasta imagens.');
+        montarConferencia();
+      });
+      img.src = PASTA_IMAGENS + encodeURIComponent(p.foto);
+      topo.appendChild(img);
+    }
+    return li;
+  }
+
+  function montarTopo(loja) {
+    var nome = loja.nome || 'Cardápio';
+    var marca = porId('marca');
+    document.title = loja.nome ? 'Cardápio: ' + loja.nome : 'Cardápio';
+    marca.textContent = nome;
+    if (loja.logo) {
+      var logo = criar('img');
+      logo.alt = nome;
+      logo.addEventListener('error', function () {
+        marca.textContent = nome;
+        avisos.push('A logo “' + loja.logo + '” não foi encontrada na pasta imagens.');
+        montarConferencia();
+      });
+      logo.src = PASTA_IMAGENS + encodeURIComponent(loja.logo);
+      marca.textContent = '';
+      marca.appendChild(logo);
+    }
+    if (loja.tipo) {
+      porId('tipo').textContent = loja.tipo;
+      porId('tipo').hidden = false;
+    }
+  }
+
+  function montarRodape(loja, temAlcool) {
+    var rodape = porId('rodape');
+    function linha(texto, classe) { rodape.appendChild(criar('p', classe || '', texto)); }
+
+    if (loja.nome) { linha(loja.nome, 'nome'); }
+    if (loja.endereco) { linha(loja.endereco); }
+    if (loja.horario) { linha('Horário: ' + loja.horario); }
+    if (loja.instagram) {
+      var perfil = loja.instagram.replace(/^@/, '');
+      if (/^[A-Za-z0-9._]{1,30}$/.test(perfil)) {
+        var p = criar('p');
+        var a = criar('a', '', 'Instagram: @' + perfil);
+        a.href = 'https://www.instagram.com/' + perfil + '/';
+        a.target = '_blank';
+        a.rel = 'noopener noreferrer';
+        p.appendChild(a);
+        rodape.appendChild(p);
+      } else {
+        linha('Instagram: ' + loja.instagram);
+      }
+    }
+    if (loja['taxa de servico ou couvert']) {
+      linha('Taxa de serviço ou couvert: ' + loja['taxa de servico ou couvert']);
+    }
+    if (temAlcool) { linha('Venda proibida para menores de 18 anos', 'aviso'); }
+    linha('Tem alergia ou restrição alimentar? Consulte nossa equipe antes de pedir, ' +
+          'inclusive sobre contaminação cruzada.', 'aviso');
+  }
+
+  // Decide se o aviso de bebida alcoólica aparece. Na dúvida, mostra.
+  function verificarAlcool(loja, categorias) {
+    var resposta = normalizar(loja['bebida alcoolica'] || '');
+    var palavras = /\b(cervejas?|chopp?s?|chopes?|vinhos?|espumantes?|caipirinhas?|caipiroskas?|drinks?|gin|vodka|whisky|uisque|cachacas?|rum|tequila|licor|sangria)\b/;
+    var suspeitos = [];
+    categorias.forEach(function (c) {
+      c.produtos.forEach(function (p) {
+        var t = normalizar(c.nome + ' ' + p.nome + ' ' + p.descricao);
+        if (palavras.test(t) && !/sem alcool|zero alcool|0% alcool/.test(t)) { suspeitos.push(p.nome); }
+      });
+    });
+    if (resposta === 'sim') { return true; }
+    if (resposta === 'nao') {
+      if (suspeitos.length) {
+        avisos.push('Bebida alcoólica está como "não", mas confira: ' + suspeitos.join(', ') + '.');
+      }
+      return false;
+    }
+    avisos.push('Responda sim ou não no campo Bebida alcoólica.');
+    return suspeitos.length > 0 || entreColchetes(resposta);
+  }
+
+  /* ---------- Conferência (só no computador de quem edita, ou com #conferir no endereço) ---------- */
+
+  var mostrarConferencia = location.protocol === 'file:' ||
+    /^(localhost|127\.0\.0\.1)$/.test(location.hostname) || location.hash === '#conferir';
+
+  function montarConferencia() {
+    if (!mostrarConferencia) { return; }
+    var caixa = porId('conferencia');
+    var aberta = !!caixa.querySelector('details[open]');
+    var total = dados.categorias.reduce(function (n, c) { return n + c.produtos.length; }, 0);
+    var modelo = textoDados.split(/\r?\n/).filter(function (l) {
+      return l.trim().charAt(0) !== '#' && entreColchetes(l);
+    }).length;
+    var lista = avisos.slice();
+    if (modelo) { lista.unshift(modelo + ' linha(s) ainda com texto entre colchetes para preencher.'); }
+
+    var det = criar('details', 'largura');
+    det.open = aberta;
+    det.appendChild(criar('summary', '', 'Conferência: ' + total + ' produto(s), ' + lista.length + ' aviso(s)'));
+    var ulCat = criar('ul');
+    dados.categorias.forEach(function (c) {
+      ulCat.appendChild(criar('li', '', c.nome + ': ' + c.produtos.length));
+    });
+    det.appendChild(criar('p', '', 'Produtos por categoria'));
+    det.appendChild(ulCat);
+    if (lista.length) {
+      var ulAvisos = criar('ul');
+      lista.forEach(function (a) { ulAvisos.appendChild(criar('li', '', a)); });
+      det.appendChild(criar('p', '', 'Avisos'));
+      det.appendChild(ulAvisos);
+    }
+    det.appendChild(criar('p', 'nota', 'Seus clientes não veem esta faixa. Fotos ausentes são avisadas conforme você rola a página.'));
+    caixa.textContent = '';
+    caixa.appendChild(det);
+    caixa.hidden = false;
+  }
+
+  /* ---------- Início ---------- */
+
+  var textoDados = porId('dados').textContent;
+  var dados = lerDados(textoDados);
+  var secoes = [];
+
+  montarTopo(dados.loja);
+  montarRodape(dados.loja, verificarAlcool(dados.loja, dados.categorias));
+
+  dados.categorias.forEach(function (c, i) {
+    var id = 'categoria-' + (i + 1);
+    var secao = criar('section', 'categoria');
+    secao.id = id;
+    secao.setAttribute('aria-labelledby', id + '-titulo');
+    var titulo = criar('h2', '', c.nome);
+    titulo.id = id + '-titulo';
+    titulo.tabIndex = -1;
+    var ul = criar('ul', 'produtos');
+    ul.setAttribute('role', 'list');
+    var produtos = c.produtos.map(function (p) {
+      var el = montarProduto(p);
+      ul.appendChild(el);
+      return { el: el, busca: normalizar(p.nome + ' ' + p.descricao) };
+    });
+    secao.appendChild(titulo);
+    secao.appendChild(ul);
+    porId('cardapio').appendChild(secao);
+
+    var item = criar('li');
+    var link = criar('a', '', c.nome);
+    link.href = '#' + id;
+    item.appendChild(link);
+    porId('menu-lista').appendChild(item);
+    secoes.push({ el: secao, titulo: titulo, item: item, link: link, produtos: produtos });
+  });
+
+  montarConferencia();
+
+  if (!secoes.length) {
+    var vazio = criar('p', '', 'Cardápio indisponível no momento. Consulte o atendente.');
+    vazio.style.paddingTop = '24px';
+    porId('cardapio').appendChild(vazio);
+    return;
+  }
+  porId('busca').hidden = false;
+  porId('menu').hidden = false;
+
+  /* ---------- Menu de categorias ---------- */
+
+  var menu = porId('menu');
+  var menuLista = porId('menu-lista');
+  var ativa = null;
+  var escolhida = null; // categoria tocada: fica marcada até a pessoa rolar a página
+
+  function medirMenu() {
+    document.documentElement.style.setProperty('--altura-menu', menu.offsetHeight + 'px');
+  }
+  medirMenu();
+  window.addEventListener('resize', medirMenu);
+  if (window.ResizeObserver) { new ResizeObserver(medirMenu).observe(menu); }
+
+  function marcar(secao) {
+    if (!secao || secao === ativa) { return; }
+    if (ativa) { ativa.link.removeAttribute('aria-current'); }
+    ativa = secao;
+    ativa.link.setAttribute('aria-current', 'true');
+    menuLista.scrollLeft = ativa.item.offsetLeft - (menuLista.clientWidth - ativa.item.offsetWidth) / 2;
+  }
+
+  function atualizarMenu() {
+    var visiveis = secoes.filter(function (s) { return !s.el.hidden; });
+    if (!visiveis.length) { return; }
+    if (escolhida && !escolhida.el.hidden) { marcar(escolhida); return; }
+    var limite = menu.offsetHeight + 40;
+    var atual = visiveis[0];
+    visiveis.forEach(function (s) {
+      if (s.titulo.getBoundingClientRect().top <= limite) { atual = s; }
+    });
+    // No fim da página, marca a última categoria mesmo que ela seja curta.
+    var fim = document.documentElement.scrollHeight - window.innerHeight - window.pageYOffset;
+    if (window.pageYOffset > 0 && fim < 2) { atual = visiveis[visiveis.length - 1]; }
+    marcar(atual);
+  }
+
+  secoes.forEach(function (s) {
+    s.link.addEventListener('click', function (e) {
+      e.preventDefault();
+      escolhida = s;
+      marcar(s);
+      s.titulo.focus({ preventScroll: true });
+      s.titulo.scrollIntoView({ block: 'start' });
+    });
+  });
+  ['wheel', 'touchmove', 'keydown', 'mousedown'].forEach(function (evento) {
+    window.addEventListener(evento, function (e) {
+      if (!(e.target instanceof Node) || !menu.contains(e.target)) { escolhida = null; }
+    }, { passive: true });
+  });
+
+  var agendado = false;
+  window.addEventListener('scroll', function () {
+    if (agendado) { return; }
+    agendado = true;
+    requestAnimationFrame(function () { agendado = false; atualizarMenu(); });
+  }, { passive: true });
+
+  /* ---------- Busca: acontece só nesta tela, nada é guardado nem enviado ---------- */
+
+  var campoBusca = porId('campo-busca');
+  var botaoLimpar = porId('limpar-busca');
+
+  function filtrar() {
+    var digitado = campoBusca.value.trim();
+    var palavras = normalizar(digitado).split(' ').filter(Boolean);
+    var total = 0;
+    secoes.forEach(function (s) {
+      var naSecao = 0;
+      s.produtos.forEach(function (p) {
+        var achou = palavras.every(function (w) { return p.busca.indexOf(w) >= 0; });
+        p.el.hidden = !achou;
+        if (achou) { naSecao++; }
+      });
+      s.el.hidden = s.item.hidden = !naSecao;
+      total += naSecao;
+    });
+    menu.hidden = !total;
+    botaoLimpar.hidden = !campoBusca.value;
+    porId('resultado').textContent = !palavras.length ? ''
+      : total === 0 ? 'Nenhum produto encontrado para “' + digitado + '”. Tente outra palavra ou consulte a equipe.'
+      : total === 1 ? '1 produto encontrado.'
+      : total + ' produtos encontrados.';
+    escolhida = null;
+    atualizarMenu();
+  }
+
+  campoBusca.addEventListener('input', filtrar);
+  campoBusca.addEventListener('keydown', function (e) {
+    if (e.key === 'Enter') { campoBusca.blur(); } // fecha o teclado do celular
+  });
+  botaoLimpar.addEventListener('click', function () {
+    campoBusca.value = '';
+    filtrar();
+    campoBusca.focus();
+  });
+
+  filtrar();
+}());
+</script>
+</body>
+</html>
