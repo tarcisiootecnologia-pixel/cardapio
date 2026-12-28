@@ -37,6 +37,7 @@ Bebida alcoólica: não
 # PRODUTO ESGOTADO:    escreva esgotado no último campo.
 # TAMANHO ESGOTADO:    escreva o tamanho e esgotado no último campo. Ex.: G esgotado
 # VOLTOU A TER:        troque o último campo por "-".
+# ALERGÊNICOS:         opcional. Com "-" no 5º campo, nada aparece no produto.
 # FOTO:                coloque o arquivo na pasta "imagens" e escreva só o nome dele no 7º campo.
 # NOVA CATEGORIA:      escreva uma linha "Categoria: nome" e os produtos abaixo dela.
 #
@@ -45,7 +46,7 @@ Bebida alcoólica: não
 
 Categoria: Fitness
 [Produto com um preço] | [Descrição do produto] | R$ 0,00 | - | - | - | - | -
-[Produto com tamanhos e adicionais] | [Descrição do produto] | [Tamanho P] R$ 0,00; [Tamanho G] R$ 0,00 | [Adicional 1] R$ 0,00; [Adicional 2] R$ 0,00 | [alergênico 1]; [alergênico 2] | [Selo] | foto-modelo.jpg | -
+[Produto com tamanhos e adicionais] | [Descrição do produto] | [Tamanho P] R$ 0,00; [Tamanho G] R$ 0,00 | [Adicional 1] R$ 0,00; [Adicional 2] R$ 0,00 | - | [Selo] | foto-modelo.jpg | -
 
 Categoria: Bebidas
 Refrigerante lata 350 ml | - | R$ 7,00 | - | - | - | - | -
@@ -562,9 +563,10 @@ main { padding-bottom: 40px; }
       li.appendChild(montarValores(p.adicionais, 'adicionais'));
     }
 
-    li.appendChild(criar('p', 'alergenicos', p.alergenicos.length
-      ? 'Contém: ' + p.alergenicos.join(', ')
-      : 'Alergênicos não informados: consulte a equipe'));
+    // Alergênicos: só aparecem quando o 5º campo do produto está preenchido.
+    if (p.alergenicos.length) {
+      li.appendChild(criar('p', 'alergenicos', 'Contém: ' + p.alergenicos.join(', ')));
+    }
 
     if (p.foto) {
       var img = criar('img', 'foto');
