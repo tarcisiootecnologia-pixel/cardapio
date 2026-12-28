@@ -14,6 +14,7 @@
 # Escreva depois dos dois-pontos. Para não mostrar um campo, deixe "-" no lugar.
 # Logo: coloque o arquivo na pasta "imagens" e escreva só o nome dele (ex.: logo.png).
 # Frase: aparece embaixo do nome, no topo da página.
+# Horário: se mudar conforme o dia, separe com ";" e cada parte aparece em uma linha.
 # Bebida alcoólica: responda sim ou não. Com "sim", aparece o aviso de maiores de 18 anos.
 
 Nome: Dochi Café
@@ -21,7 +22,7 @@ Tipo: Cafeteria
 Frase: O amor é doce, sirva-se à vontade
 Logo: -
 Endereço: Rua Vinte e Quatro de Agosto, 187, Centro
-Horário: de segunda a sábado, das 11h às 14h e das 16h30 às 22h
+Horário: Segunda a sexta, das 11h às 14h e das 16h30 às 22h; Sábado, das 14h30 às 22h
 Instagram: [@perfil]
 Taxa de serviço ou couvert: -
 Bebida alcoólica: não
@@ -365,11 +366,14 @@ main.largura { max-width: 752px; }
 .rodape .largura { padding-top: 16px; padding-bottom: 40px; }
 .rodape p { max-width: 56ch; margin-left: auto; margin-right: auto; text-wrap: balance; }
 .rodape p + p { margin-top: 10px; }
+.rodape .horario, .rodape .horario + p { margin-top: 14px; }
+.rodape .horario p + p { margin-top: 2px; }
+.rodape .horario-titulo { font-weight: 600; }
 .rodape .nome { font-family: var(--fonte-nome); font-size: 2rem; font-weight: 600; line-height: 1.2; }
 .rodape a { display: inline-flex; align-items: center; min-height: 44px; color: inherit; font-weight: 600; }
 .rodape a:focus-visible { outline-color: currentColor; }
 .rodape .aviso { padding: 16px 20px; border-radius: 26px; background: var(--turquesa-escuro); font-weight: 600; }
-.rodape .nome + .aviso, .rodape p + .aviso { margin-top: 20px; }
+.rodape .nome + .aviso, .rodape p + .aviso, .rodape .horario + .aviso { margin-top: 20px; }
 
 /* Conferência: só aparece para quem edita */
 .conferencia { background: #fff4cf; color: #3a2f00; border-bottom: 1px solid #d9c15f; }
@@ -713,7 +717,20 @@ main.largura { max-width: 752px; }
 
     if (loja.nome) { linha(loja.nome, 'nome'); }
     if (loja.endereco) { linha(loja.endereco); }
-    if (loja.horario) { linha('Horário: ' + loja.horario); }
+    if (loja.horario) {
+      var horarios = itens(loja.horario);
+      if (horarios.length > 1) {
+        var bloco = criar('div', 'horario');
+        bloco.appendChild(criar('p', 'horario-titulo', 'Horário de funcionamento'));
+        horarios.forEach(function (t) {
+          // Mantém "das 11h às 14h" sempre na mesma linha.
+          bloco.appendChild(criar('p', '', t.replace(/das (\S+) às (\S+)/g, 'das\u00a0$1\u00a0às\u00a0$2')));
+        });
+        rodape.appendChild(bloco);
+      } else {
+        linha('Horário: ' + loja.horario);
+      }
+    }
     if (loja.instagram) {
       var perfil = loja.instagram.replace(/^@/, '');
       if (/^[A-Za-z0-9._]{1,30}$/.test(perfil)) {
