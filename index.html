@@ -7,6 +7,9 @@
 <!-- ======================================================================
      DADOS DO CARDÁPIO: esta é a única parte que você precisa editar.
      Linhas que começam com # são instruções e não aparecem na página.
+
+     Produtos, preços e disponibilidade vêm do painel da equipe. A lista de
+     produtos abaixo é a reserva: aparece enquanto o painel não responde.
      ====================================================================== -->
 <script type="text/plain" id="dados">
 
@@ -87,7 +90,7 @@ Panqueca de carne moída | - | R$ 16,00 | - | - | - | - | -
 <!-- ===================== FIM DOS DADOS DO CARDÁPIO ===================== -->
 
 <title>Cardápio</title>
-<meta name="description" content="Monte sua sacola no Dochi Café e mostre o pedido à atendente.">
+<meta name="description" content="Veja o cardápio do Dochi Café e monte sua sacola. Para pedir, leia o QR da sua mesa.">
 <meta name="format-detection" content="telephone=no">
 <link rel="icon" href="data:,">
 
@@ -460,9 +463,7 @@ body:has(#painel-sacola[open]) {overflow:hidden}
 #painel-sacola .texto {background:none;color:var(--turquesa-escuro);padding:6px;text-decoration:underline}
 #painel-sacola .registro {border-bottom:1px solid var(--linha);padding:12px 0}
 #painel-sacola .total {font-size:1.18rem;margin:16px 0 8px;}
-#painel-sacola .teste {border-top:1px solid var(--linha);margin:18px 0 0;padding:12px 0 0;text-align:center}
-#painel-sacola .teste p {font-size:.88rem}
-#painel-sacola .teste a {margin-top:6px}
+#painel-sacola .camera {display:block;width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:20px;background:var(--turquesa-suave);margin:12px 0 4px}
 #painel-sacola .aviso {font-weight:600;color:var(--rosa-escuro)}
 #painel-sacola .aviso:empty {display:none}
 #painel-sacola .resumo {font-size:1.12rem}
@@ -486,7 +487,7 @@ body:has(#painel-sacola[open]) {overflow:hidden}
     <div class="marca" id="marca-linha"><h1 id="marca">Cardápio</h1></div>
     <p class="tipo" id="tipo" hidden></p>
     <p class="frase" id="frase" hidden></p>
-    <p>Escolha seus itens e mostre a sacola à atendente.</p>
+    <p>Para pedir pelo celular, leia o QR da sua mesa. Se preferir, mostre a sacola à atendente.</p>
   </div>
 </header>
 
@@ -760,7 +761,7 @@ body:has(#painel-sacola[open]) {overflow:hidden}
         avisos.push('“' + p.nome + '”: a foto “' + p.foto + '” não foi encontrada na pasta imagens.');
         montarConferencia();
       });
-      img.src = PASTA_IMAGENS + encodeURIComponent(p.foto);
+      img.src = p.opcoes ? p.foto : PASTA_IMAGENS + encodeURIComponent(p.foto);
       topo.appendChild(img);
     }
     if (disponivel(p)) {
@@ -872,7 +873,7 @@ body:has(#painel-sacola[open]) {overflow:hidden}
     if (!mostrarConferencia) { return; }
     var caixa = porId('conferencia');
     var aberta = !!caixa.querySelector('details[open]');
-    var total = dados.categorias.reduce(function (n, c) { return n + c.produtos.length; }, 0);
+    var total = locais.reduce(function (n, c) { return n + c.produtos.length; }, 0);
     var modelo = textoDados.split(/\r?\n/).filter(function (l) {
       return l.trim().charAt(0) !== '#' && entreColchetes(l);
     }).length;
@@ -883,7 +884,7 @@ body:has(#painel-sacola[open]) {overflow:hidden}
     det.open = aberta;
     det.appendChild(criar('summary', '', 'Conferência: ' + total + ' produto(s), ' + lista.length + ' aviso(s)'));
     var ulCat = criar('ul');
-    dados.categorias.forEach(function (c) {
+    locais.forEach(function (c) {
       ulCat.appendChild(criar('li', '', c.nome + ': ' + c.produtos.length));
     });
     det.appendChild(criar('p', '', 'Produtos por categoria'));
@@ -894,6 +895,7 @@ body:has(#painel-sacola[open]) {overflow:hidden}
       det.appendChild(criar('p', '', 'Avisos'));
       det.appendChild(ulAvisos);
     }
+    det.appendChild(criar('p', 'nota', 'Contagem da lista de reserva deste arquivo. Os preços da página vêm do painel da equipe quando ele responde.'));
     det.appendChild(criar('p', 'nota', 'Seus clientes não veem esta faixa. Fotos ausentes são avisadas conforme você rola a página.'));
     caixa.textContent = '';
     caixa.appendChild(det);
@@ -905,21 +907,75 @@ body:has(#painel-sacola[open]) {overflow:hidden}
   var textoDados = porId('dados').textContent;
   var dados = lerDados(textoDados);
   var secoes = [];
-/* Sacola para atendimento presencial. Só os dados públicos dos produtos
-     seguem para o teste, sem nome do cliente, observações, senha ou código. */
-  const testeMesa = 'https://brasa-folha-cardapio.onrender.com/m/71caf7a9-7293-4cb7-ac64-bff40cea39a2/';
+  var locais = dados.categorias;
+
+  /* ---------- Catálogo do painel da equipe ----------
+     Consulta só dados públicos, sem cookies. Se o painel não responder, a página
+     segue com a última cópia (até 24 horas) ou com a lista de reserva do arquivo. */
+  const SERVIDOR = 'https://brasa-folha-cardapio.onrender.com';
+  const PUBLICO = SERVIDOR + '/api/publico/brasa/';
+  const COPIA = 'dochi.catalogo.v1';
+
+  async function consultar(endereco, limite) {
+    const corte = new AbortController(), relogio = setTimeout(() => corte.abort(), limite);
+    try {
+      const r = await fetch(endereco, { credentials: 'omit', signal: corte.signal });
+      const d = await r.json();
+      if (!r.ok) throw Object.assign(Error(d.error || ''), { recusado: r.status === 404 && !!d.error });
+      return d;
+    } finally { clearTimeout(relogio); }
+  }
+  // Traz os produtos do painel para o mesmo formato da lista do arquivo.
+  function doPainel(produtos) {
+    const categorias = [];
+    produtos.forEach(d => {
+      if (!Number.isSafeInteger(d.id) || !Number.isSafeInteger(d.price) || d.price < 0 || !Array.isArray(d.groups)) throw Error('Catálogo inválido');
+      const tamanhos = d.groups.find(g => g.min === 1 && g.max === 1 && g.choices.some(x => x.price));
+      const produto = {
+        id: d.id, base: d.price, opcoes: d.groups, nome: String(d.name), descricao: String(d.description || ''),
+        valores: tamanhos ? tamanhos.choices.map(x => ({ rotulo: x.name, centavos: d.price + x.price, esgotado: false }))
+          : [{ rotulo: '', centavos: d.price, esgotado: false }],
+        adicionais: d.groups.filter(g => !g.min).flatMap(g => g.choices).filter(x => x.price)
+          .map(x => ({ rotulo: x.name, centavos: x.price, esgotado: false })),
+        alergenicos: [], selos: [], esgotado: !d.available,
+        foto: String(d.photo || '').startsWith(SERVIDOR + '/fotos/') ? d.photo : ''
+      };
+      let c = categorias.find(x => x.nome === d.category);
+      if (!c) categorias.push(c = { nome: String(d.category), produtos: [] });
+      c.produtos.push(produto);
+    });
+    if (!categorias.length) throw Error('Catálogo vazio');
+    return categorias;
+  }
+  let recebido = '';
+  try {
+    const copia = JSON.parse(localStorage.getItem(COPIA));
+    if (copia && copia.ate > Date.now()) {
+      dados.categorias = doPainel(copia.produtos);
+      recebido = JSON.stringify(copia.produtos);
+    }
+  } catch (_) { dados.categorias = locais; }
+
+  /* ---------- Sacola ----------
+     Fica só neste aparelho. Para a mesa vão identificadores e quantidades, e o
+     servidor refaz preços e regras antes de qualquer pedido. */
   const STORAGE = 'dochi.sacola.v1';
   const painel = porId('painel-sacola');
   const corpo = porId('corpo-sacola');
-  const catalogo = dados.categorias.flatMap(c => c.produtos);
+  let catalogo = dados.categorias.flatMap(c => c.produtos);
+  let recado = '';
   const sabores = {
     'Milkfit': ['Morango', 'Banana', 'Maracujá'],
     'Suco de polpa': ['Goiaba', 'Acerola', 'Cajá', 'Bacuri', 'Cupuaçu', 'Maracujá'],
     'Suco detox': ['Abacaxi','Gengibre','Hortelã','Laranja','Couve','Limão','Mel','Cenoura','Maçã','Beterraba','Pepino']
   };
-  const nomePedido = p => p.nome === 'Cuscuz com carne-seca'
+  const nomePedido = p => !p.opcoes && p.nome === 'Cuscuz com carne-seca'
     ? p.nome + ' (' + p.descricao.replace(/^Com /, '').replace(/\.$/, '') + ')' : p.nome;
+  // Cada grupo: título, máximo, opções e mínimo.
   function grupos(p) {
+    if (p.opcoes) return p.opcoes.map(g => [
+      g.max > 1 ? g.name + ' · escolha ' + (g.min ? 'de ' + g.min + ' a ' : 'até ') + g.max : g.name,
+      g.max, g.choices.map(x => x.name), g.min]);
     const g = [];
     if (p.valores.length > 1) g.push(['Tamanho',1,p.valores.filter(v=>!v.esgotado).map(v=>v.rotulo)]);
     if (sabores[p.nome]) g.push(p.nome === 'Suco detox'
@@ -927,7 +983,12 @@ body:has(#painel-sacola[open]) {overflow:hidden}
     if (['Café simples','Suco de polpa'].includes(p.nome)) g.push(['Leite',1,['Com leite','Sem leite']]);
     return g;
   }
+  const cabe = ([, max, lista, min = 1], op) => {
+    const n = op.filter(o => lista.includes(o)).length;
+    return n >= min && n <= max;
+  };
   function preco(p, op) {
+    if (p.opcoes) return p.opcoes.flatMap(g => g.choices).filter(x => op.includes(x.name)).reduce((s, x) => s + x.price, p.base);
     const v = p.valores.find(v => !v.esgotado && (!v.rotulo || op.includes(v.rotulo)));
     return v ? v.centavos : null;
   }
@@ -939,22 +1000,34 @@ body:has(#painel-sacola[open]) {overflow:hidden}
     return b;
   }
   function disponivel(p) {
-    return p && !p.esgotado && p.valores.length && !p.adicionais.length &&
+    return p && !p.esgotado && p.valores.length && (p.opcoes || !p.adicionais.length) &&
       p.valores.every(v=>Number.isSafeInteger(v.centavos));
   }
-  let sacola = [];
+  let sacola = [], pendente = null;
+  // Refaz cada item com o catálogo atual. O que mudou vira recado na sacola.
+  function reler(linhas) {
+    const saiu = [], mudou = [];
+    sacola = [];
+    linhas.forEach(([nome,q,op,valor])=>{
+      const p = catalogo.find(x=>nomePedido(x)===nome);
+      if (!Number.isInteger(q) || q<1 || q>99 || !Array.isArray(op)) return;
+      const gs = disponivel(p) ? grupos(p) : [];
+      if (!disponivel(p) || new Set(op).size!==op.length || op.some(o=>!gs.some(g=>g[2].includes(o))) || !gs.every(g=>cabe(g,op))) {
+        saiu.push(String(nome));
+        return;
+      }
+      const atual = preco(p,op);
+      if (atual!==valor) mudou.push(String(nome));
+      sacola.push({p,q,op,valor:atual});
+    });
+    const partes = [];
+    if (saiu.length) partes.push('Saiu da sacola por não estar disponível: '+saiu.join(', ')+'.');
+    if (mudou.length) partes.push('Preço atualizado: '+mudou.join(', ')+'.');
+    if (partes.length) recado = partes.join(' ');
+  }
   try {
     const saved = JSON.parse(localStorage.getItem(STORAGE));
-    if (saved && saved.ate > Date.now() && Array.isArray(saved.itens) && saved.itens.length <= 60) {
-      saved.itens.forEach(([nome,q,op,valor])=>{
-        const p = catalogo.find(x=>nomePedido(x)===nome);
-        if (!disponivel(p) || !Number.isInteger(q) || q<1 || q>99 || !Array.isArray(op)) return;
-        const gs = grupos(p);
-        if (new Set(op).size!==op.length || op.some(o=>!gs.some(g=>g[2].includes(o)))) return;
-        if (gs.some(([,max,list])=>{const n=op.filter(o=>list.includes(o)).length; return !n || n>max;})) return;
-        if (preco(p,op)===valor) sacola.push({p,q,op,valor});
-      });
-    }
+    if (saved && saved.ate > Date.now() && Array.isArray(saved.itens) && saved.itens.length <= 60) reler(saved.itens);
   } catch (_) { sacola = []; }
   const selecao = () => sacola.map(i=>[nomePedido(i.p),i.q,i.op,i.valor]);
   const soma = () => sacola.reduce((n,i)=>n+i.q*i.valor,0);
@@ -1020,20 +1093,21 @@ body:has(#painel-sacola[open]) {overflow:hidden}
       const v=preco(p,opcoes());
       enviar.textContent = (atual ? 'Salvar' : 'Adicionar') + (v===null ? '' : ' · '+formatarPreco(v*q));
     }
-    gs.forEach(([rotulo,max,list],a)=>{
+    gs.forEach(([rotulo,max,list,min=1],a)=>{
       const fs=criar('fieldset');
       fs.append(criar('legend','',rotulo));
       list.forEach(o=>{
         const l=criar('label'), input=criar('input');
-        input.type=max===1?'radio':'checkbox';input.name='op'+a;input.value=o;
+        input.type=max===1&&min?'radio':'checkbox';input.name='op'+a;input.value=o;
         input.checked=!!atual?.op.includes(o);
         const tamanho=p.valores.find(v=>v.rotulo===o);
-        l.append(input,tamanho ? o+' · '+formatarPreco(tamanho.centavos):o);
+        const extra=!tamanho && p.opcoes && p.opcoes[a].choices.find(x=>x.name===o).price;
+        l.append(input,tamanho ? o+' · '+formatarPreco(tamanho.centavos):extra ? o+' · mais '+formatarPreco(extra):o);
         fs.append(l);
         input.onchange=()=>{
           aviso.textContent='';
           if(fs.querySelectorAll(':checked').length>max){
-            input.checked=false; aviso.textContent='Escolha até '+max+' sabores.';
+            input.checked=false; aviso.textContent='Escolha até '+max+(max===1?' opção.':' opções.');
           }
           atualizar();
         };
@@ -1046,10 +1120,7 @@ body:has(#painel-sacola[open]) {overflow:hidden}
     form.onsubmit=e=>{
       e.preventDefault();
       const op=opcoes();
-      for(const [nome,max,list] of gs) {
-        const n=op.filter(o=>list.includes(o)).length;
-        if(!n || n>max){ aviso.textContent='Confira a opção “'+nome+'”.';return; }
-      }
+      for(const g of gs) if(!cabe(g,op)){ aviso.textContent='Confira a opção “'+g[0]+'”.';return; }
       inserir(p,q,op,pos);
     };
     corpo.append(form);
@@ -1058,12 +1129,14 @@ body:has(#painel-sacola[open]) {overflow:hidden}
   function verSacola(resumo=false) {
     if(!sacola.length) return painel.close();
     tela(resumo?'Meu pedido':'Sua sacola');
-    corpo.append(criar('p','',resumo?'Dochi Café · Mostre esta tela à atendente.':'Para fazer o pedido na cafeteria, mostre sua seleção à atendente.'));
+    corpo.append(criar('p','',resumo?'Dochi Café · Mostre esta tela à atendente.':'Para pedir pelo celular, leia o QR da sua mesa. Se preferir, mostre a sacola à atendente.'));
     const total=criar('strong','valor',formatarPreco(soma()));
-    const link=criar('a','largo secundario','Testar pedido na mesa 03');
-    function atualizar(){
-      total.textContent=formatarPreco(soma());
-      link.href=testeMesa+'#dochi='+encodeURIComponent(JSON.stringify(selecao()));
+    function atualizar(){ total.textContent=formatarPreco(soma()); }
+    if(recado){
+      const novo=criar('p','aviso',recado);
+      novo.setAttribute('role','status');
+      corpo.append(novo);
+      if(!resumo) recado='';
     }
     sacola.forEach((i,k)=>{
       const linha=criar('div','registro'+(resumo?' resumo':''));
@@ -1088,15 +1161,105 @@ body:has(#painel-sacola[open]) {overflow:hidden}
       corpo.append(criar('p','','Nenhum pedido foi enviado pela internet.'),botao('largo','Voltar à sacola',()=>verSacola()));
       return;
     }
-    corpo.append(botao('largo','Mostrar à atendente',()=>verSacola(true)),
+    corpo.append(botao('largo','Ler QR da mesa',lerMesa),
+      botao('largo secundario','Mostrar à atendente',()=>verSacola(true)),
       botao('texto largo','Continuar escolhendo',()=>painel.close()));
-    const teste=criar('div','teste');
-    teste.append(criar('b','','Simulação'),criar('p','','Revise os itens e use o código da mesa no ambiente de teste. Não há cobrança nem preparo real.'),link);
-    corpo.append(teste);
     atualizar();
+  }
+
+  /* ---------- Leitura do QR da mesa ----------
+     A câmera só liga depois do toque e da permissão. A imagem não sai do aparelho. */
+  let desligar=()=>{};
+  function semMesa(texto) {
+    desligar();
+    tela('Ler QR da mesa');
+    const p=criar('p','aviso',texto);
+    p.setAttribute('role','alert');
+    corpo.append(p,criar('p','','Sua sacola continua salva neste celular.'),
+      botao('largo','Tentar de novo',lerMesa),
+      botao('largo secundario','Mostrar à atendente',()=>verSacola(true)),
+      botao('texto largo','Voltar à sacola',()=>verSacola()));
+  }
+  // Só aceita o endereço oficial de uma mesa. O servidor confirma qual é.
+  function tokenDaMesa(lido) {
+    try {
+      const u=new URL(lido);
+      if(u.origin!==SERVIDOR) return null;
+      if(/^\/t\//.test(u.pathname)) return 'treino';
+      const m=u.pathname.match(/^\/m\/([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})\/?$/);
+      return m && m[1];
+    } catch (_) { return null; }
+  }
+  async function levarParaMesa(lido) {
+    const token=tokenDaMesa(lido);
+    if(token==='treino') return semMesa('Este é o QR de Teste, usado só pela equipe. Leia o QR da sua mesa.');
+    if(!token) return semMesa('Este QR não é de uma mesa do Dochi Café.');
+    tela('Conferindo a mesa');
+    corpo.append(criar('p','','Isso pode levar alguns segundos.'));
+    try {
+      const mesa=await consultar(PUBLICO+'mesa/'+token+'/',70000);
+      if(!sacola.every(i=>i.p.id)) await sincronizar(true);
+      if(!painel.open) return;
+      if(!sacola.length) return semMesa('Os itens da sacola não estão mais disponíveis. Escolha de novo no cardápio.');
+      const destino=SERVIDOR+'/m/'+token+'/#itens='+encodeURIComponent(JSON.stringify(sacola.map(i=>
+        [i.p.id,i.q,i.p.opcoes.flatMap(g=>g.choices).filter(x=>i.op.includes(x.name)).map(x=>x.id)])));
+      tela('Você está na mesa '+mesa.table+'?');
+      corpo.append(criar('p','','Confira o número no cartão. Você ainda vai revisar a sacola antes de confirmar o pedido.'),
+        botao('largo','Continuar na mesa '+mesa.table,()=>location.assign(destino)),
+        botao('largo secundario','Ler outro QR',lerMesa),
+        botao('texto largo','Voltar à sacola',()=>verSacola()));
+    } catch (e) {
+      if(painel.open) semMesa(e.recusado?'Esta mesa não está disponível. Peça ajuda à equipe.':'Não foi possível conferir a mesa agora. Confira a internet e tente de novo.');
+    }
+  }
+  async function lerMesa() {
+    desligar();
+    tela('Ler QR da mesa');
+    const video=criar('video','camera'), aviso=criar('p','','Aponte a câmera para o QR do cartão da sua mesa.');
+    video.muted=true; video.playsInline=true;
+    video.setAttribute('playsinline','');
+    video.setAttribute('aria-label','Imagem da câmera');
+    aviso.setAttribute('role','status');
+    corpo.append(aviso,video,botao('largo secundario','Mostrar à atendente',()=>verSacola(true)),
+      botao('texto largo','Voltar à sacola',()=>verSacola()));
+    let ligada=true, fluxo=null;
+    const parar=()=>{ ligada=false; if(fluxo) fluxo.getTracks().forEach(f=>f.stop()); };
+    desligar=parar;
+    try {
+      if(!navigator.mediaDevices?.getUserMedia) throw Error();
+      let nativo=null;
+      if(window.BarcodeDetector) try {
+        if((await BarcodeDetector.getSupportedFormats()).includes('qr_code')) nativo=new BarcodeDetector({formats:['qr_code']});
+      } catch (_) { nativo=null; }
+      if(!nativo && !window.lerQR) await new Promise((ok,erro)=>{
+        const s=criar('script'); s.src='leitor-qr.js'; s.onload=ok; s.onerror=erro; document.head.append(s);
+      });
+      fluxo=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:'environment',width:{ideal:1280},height:{ideal:720}}});
+      if(!ligada) return parar();
+      video.srcObject=fluxo;
+      await video.play();
+      const quadro=criar('canvas'), ctx=quadro.getContext('2d',{willReadFrequently:true});
+      while(ligada){
+        let lido=null;
+        if(video.videoWidth){
+          if(nativo) lido=(await nativo.detect(video).catch(()=>[]))[0]?.rawValue;
+          else {
+            const k=Math.min(1,720/Math.max(video.videoWidth,video.videoHeight));
+            quadro.width=Math.round(video.videoWidth*k); quadro.height=Math.round(video.videoHeight*k);
+            ctx.drawImage(video,0,0,quadro.width,quadro.height);
+            lido=window.lerQR(ctx.getImageData(0,0,quadro.width,quadro.height));
+          }
+        }
+        if(lido && ligada){ parar(); return levarParaMesa(lido); }
+        await new Promise(r=>setTimeout(r,120));
+      }
+    } catch (_) {
+      if(ligada) semMesa('Não foi possível usar a câmera. Você pode liberar o acesso nas configurações do navegador ou mostrar a sacola à atendente.');
+    }
   }
   porId('abrir-sacola').onclick=()=>verSacola();
   porId('fechar-sacola').onclick=()=>painel.close();
+  painel.addEventListener('close',()=>{ desligar(); if(pendente) aplicar(pendente); });
   painel.addEventListener('click',e=>{if(e.target===painel)painel.close();});
   barra(false);
 
@@ -1105,33 +1268,46 @@ body:has(#painel-sacola[open]) {overflow:hidden}
   montarTopo(dados.loja);
   montarRodape(dados.loja, verificarAlcool(dados.loja, dados.categorias));
 
-  dados.categorias.forEach(function (c, i) {
-    var id = 'categoria-' + (i + 1);
-    var secao = criar('section', 'categoria');
-    secao.id = id;
-    secao.setAttribute('aria-labelledby', id + '-titulo');
-    var titulo = criar('h2');
-    titulo.appendChild(criar('span', '', c.nome));
-    titulo.id = id + '-titulo';
-    titulo.tabIndex = -1;
-    var ul = criar('ul', 'produtos');
-    ul.setAttribute('role', 'list');
-    var produtos = c.produtos.map(function (p) {
-      var el = montarProduto(p);
-      ul.appendChild(el);
-      return { el: el, busca: normalizar(p.nome + ' ' + p.descricao) };
-    });
-    secao.appendChild(titulo);
-    secao.appendChild(ul);
-    porId('cardapio').appendChild(secao);
+  function montarCategorias() {
+    porId('cardapio').textContent = porId('menu-lista').textContent = '';
+    secoes.length = 0;
+    dados.categorias.forEach(function (c, i) {
+      var id = 'categoria-' + (i + 1);
+      var secao = criar('section', 'categoria');
+      secao.id = id;
+      secao.setAttribute('aria-labelledby', id + '-titulo');
+      var titulo = criar('h2');
+      titulo.appendChild(criar('span', '', c.nome));
+      titulo.id = id + '-titulo';
+      titulo.tabIndex = -1;
+      var ul = criar('ul', 'produtos');
+      ul.setAttribute('role', 'list');
+      var produtos = c.produtos.map(function (p) {
+        var el = montarProduto(p);
+        ul.appendChild(el);
+        return { el: el, busca: normalizar(p.nome + ' ' + p.descricao) };
+      });
+      secao.appendChild(titulo);
+      secao.appendChild(ul);
+      porId('cardapio').appendChild(secao);
 
-    var item = criar('li');
-    var link = criar('a', '', c.nome);
-    link.href = '#' + id;
-    item.appendChild(link);
-    porId('menu-lista').appendChild(item);
-    secoes.push({ el: secao, titulo: titulo, item: item, link: link, produtos: produtos });
-  });
+      var item = criar('li');
+      var link = criar('a', '', c.nome);
+      link.href = '#' + id;
+      item.appendChild(link);
+      porId('menu-lista').appendChild(item);
+      var s = { el: secao, titulo: titulo, item: item, link: link, produtos: produtos };
+      secoes.push(s);
+      link.addEventListener('click', function (e) {
+        e.preventDefault();
+        escolhida = s;
+        marcar(s);
+        s.titulo.focus({ preventScroll: true });
+        s.titulo.scrollIntoView({ block: 'start' });
+      });
+    });
+  }
+  montarCategorias();
 
   montarConferencia();
 
@@ -1191,15 +1367,6 @@ body:has(#painel-sacola[open]) {overflow:hidden}
     marcar(atual);
   }
 
-  secoes.forEach(function (s) {
-    s.link.addEventListener('click', function (e) {
-      e.preventDefault();
-      escolhida = s;
-      marcar(s);
-      s.titulo.focus({ preventScroll: true });
-      s.titulo.scrollIntoView({ block: 'start' });
-    });
-  });
   ['wheel', 'touchmove', 'keydown', 'mousedown'].forEach(function (evento) {
     window.addEventListener(evento, function (e) {
       if (!(e.target instanceof Node) || !menu.contains(e.target)) { escolhida = null; }
@@ -1254,6 +1421,46 @@ body:has(#painel-sacola[open]) {overflow:hidden}
   });
 
   filtrar();
+
+  /* ---------- Atualização do catálogo ---------- */
+
+  function aplicar(produtos) {
+    // Não troca nada enquanto a pessoa escolhe opções ou confere a sacola.
+    if (painel.open) { pendente = produtos; return; }
+    pendente = null;
+    dados.categorias = doPainel(produtos);
+    var linhas = selecao();
+    catalogo = dados.categorias.flatMap(function (c) { return c.produtos; });
+    reler(linhas);
+    var altura = window.pageYOffset;
+    ativa = escolhida = null;
+    montarCategorias();
+    barra();
+    filtrar();
+    window.scrollTo(0, altura);
+  }
+  async function sincronizar(agora) {
+    var d = await consultar(PUBLICO, 70000);
+    doPainel(d.products); // confere antes de guardar
+    var texto = JSON.stringify(d.products);
+    try { localStorage.setItem(COPIA, JSON.stringify({ ate: Date.now() + 86400000, produtos: d.products })); } catch (_) { /* Sem armazenamento, consulta de novo na próxima visita. */ }
+    if (agora) {
+      // A sacola vai para a mesa: usa já os identificadores do painel.
+      var linhas = selecao();
+      catalogo = doPainel(d.products).flatMap(function (c) { return c.produtos; });
+      reler(linhas);
+      pendente = d.products;
+      recebido = texto;
+      return;
+    }
+    if (texto !== recebido) { recebido = texto; aplicar(d.products); }
+  }
+  if (location.protocol !== 'file:') {
+    sincronizar().catch(function () { /* Sem resposta do painel, a página segue com a cópia ou a reserva. */ });
+    document.addEventListener('visibilitychange', function () {
+      if (!document.hidden) { sincronizar().catch(function () {}); }
+    });
+  }
 }());
 </script>
 </body>
